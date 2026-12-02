@@ -347,9 +347,74 @@ def _send_webhook(webhook_url, payload, retries=3):
     return True
 
 
-def send_slack_report(analysis, webhook_url):
+def build_compact_blocks(analysis, report_url=None):
+    """Build a compact Slack summary with a link to the full report."""
+    blocks = []
+
+    blocks.append(_build_header(analysis))
+    blocks.append(_build_overall_health(analysis))
+    blocks.append(_divider())
+
+    # Compact version summary — just the table
+    version_block = _build_version_summary(analysis)
+    if version_block:
+        blocks.append(version_block)
+        blocks.append(_divider())
+
+    # Top 3 newly failing only
+    jobs = analysis.get("newly_failing_jobs", [])
+    if jobs:
+        lines = [f"*🚨 Newly Failing Jobs ({len(jobs)} total)*"]
+        for j in jobs[:3]:
+            name = _escape(j.get("brief_name", "?"))
+            ver = j.get("version", "?")
+            prev = j.get("previous_pass_percentage", 0)
+            curr = j.get("current_pass_percentage", 0)
+            lines.append(f"• *{name}* ({ver}): {prev:.0f}% → {curr:.0f}%")
+        if len(jobs) > 3:
+            lines.append(f"_...and {len(jobs) - 3} more in full report_")
+        blocks.append(_section("\n".join(lines)))
+        blocks.append(_divider())
+
+    # Top 3 failure patterns — one-liners
+    patterns = analysis.get("failure_patterns", [])
+    if patterns:
+        lines = [f"*🔍 Top Failure Patterns ({len(patterns)} total)*"]
+        for p in patterns[:3]:
+            name = _escape(p.get("pattern_name", "?"))
+            sev = p.get("severity", "medium").upper()
+            occ = _fmt_num(p.get("total_occurrences", 0))
+            lines.append(f"• *{name}* ({sev}) — {occ} occurrences")
+        blocks.append(_section("\n".join(lines)))
+        blocks.append(_divider())
+
+    # Cost one-liner
+    cost = analysis.get("cost_estimate")
+    if cost:
+        hours = _fmt_num(cost.get("total_failed_duration_hours", 0))
+        usd = _fmt_num(cost.get("estimated_wasted_cost_usd", 0))
+        blocks.append(_section(f"*💰 Wasted Resources:* {hours} hours ≈ ${usd}"))
+        blocks.append(_divider())
+
+    # Report link
+    if report_url:
+        blocks.append(_section(f"📄 *<{report_url}|View Full Report>*"))
+    else:
+        blocks.append(_build_footer(analysis))
+
+    # Strip trailing divider before last block
+    if len(blocks) >= 2 and blocks[-2].get("type") == "divider":
+        del blocks[-2]
+
+    return blocks
+
+
+def send_slack_report(analysis, webhook_url, report_url=None, compact=True):
     """Build and send the report to Slack. Returns True if all messages succeeded."""
-    blocks = build_report_blocks(analysis)
+    if compact and report_url:
+        blocks = build_compact_blocks(analysis, report_url)
+    else:
+        blocks = build_report_blocks(analysis)
     log.info("Built %d blocks for Slack report", len(blocks))
 
     chunks = []

@@ -55,10 +55,20 @@ def run_analysis(data_dir, claude_api_key=None):
     return analysis
 
 
-def send_report(analysis, webhook_url):
+def generate_html_report(analysis, report_dir=None):
+    log.info("Generating HTML report...")
+    from report_generator import generate_report
+    if report_dir is None:
+        report_dir = os.path.join(PROJECT_DIR, "docs", "reports")
+    path = generate_report(analysis, report_dir)
+    log.info("Report generated: %s", path)
+    return path
+
+
+def send_report(analysis, webhook_url, report_url=None):
     log.info("Sending Slack report...")
     from slack_reporter import send_slack_report
-    ok = send_slack_report(analysis, webhook_url)
+    ok = send_slack_report(analysis, webhook_url, report_url=report_url, compact=bool(report_url))
     if ok:
         log.info("Slack report sent successfully.")
     else:
@@ -117,11 +127,22 @@ def cmd_run(args):
             json.dump(analysis, f, indent=2, default=str)
         log.info("Report saved to %s", report_path)
 
+    report_url = None
+    try:
+        html_path = generate_html_report(analysis)
+        report_filename = os.path.basename(html_path)
+        report_url = f"http://localhost:8080/reports/{report_filename}"
+        log.info("Report URL: %s", report_url)
+    except Exception as e:
+        log.warning("Could not generate HTML report: %s", e)
+
     if args.print_summary:
         print_summary(analysis)
+        if report_url:
+            print(f"\n📄 Full report: {report_url}")
 
     if webhook_url:
-        send_report(analysis, webhook_url)
+        send_report(analysis, webhook_url, report_url=report_url)
     elif not args.print_summary:
         log.warning("No Slack webhook configured. Use --webhook-url or run 'agent.py setup'.")
         print_summary(analysis)
