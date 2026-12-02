@@ -7,20 +7,21 @@
 
     <key>ProgramArguments</key>
     <array>
-        <string>/usr/bin/python3</string>
+        <string>/opt/homebrew/bin/python3</string>
         <string>-I</string>
         <string>/Users/aambewad/Documents/CI monitoring/scripts/agent.py</string>
         <string>run</string>
+        <string>--print-summary</string>
         <string>--save-report</string>
     </array>
 
     <key>WorkingDirectory</key>
-    <string>/Users/aambewad/Documents/CI monitoring/scripts</string>
+    <string>/Users/aambewad/Documents/CI monitoring</string>
 
     <key>StartCalendarInterval</key>
     <dict>
         <key>Hour</key>
-        <integer>8</integer>
+        <integer>17</integer>
         <key>Minute</key>
         <integer>0</integer>
     </dict>
@@ -34,7 +35,7 @@
     <key>EnvironmentVariables</key>
     <dict>
         <key>PATH</key>
-        <string>/usr/local/bin:/usr/bin:/bin</string>
+        <string>/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin</string>
     </dict>
 </dict>
 </plist>

@@ -1,6 +1,71 @@
 {
   "snapshots": [
     {
+      "date": "2026-12-02",
+      "versions": {
+        "5.1": {
+          "total_jobs": 1143,
+          "pass_rate": 36.05,
+          "failing_jobs": 702,
+          "infrastructure_failures": 0
+        },
+        "5.0": {
+          "total_jobs": 1109,
+          "pass_rate": 38.41,
+          "failing_jobs": 662,
+          "infrastructure_failures": 0
+        },
+        "4.23": {
+          "total_jobs": 762,
+          "pass_rate": 38.32,
+          "failing_jobs": 467,
+          "infrastructure_failures": 0
+        },
+        "4.22": {
+          "total_jobs": 1066,
+          "pass_rate": 36.4,
+          "failing_jobs": 650,
+          "infrastructure_failures": 0
+        },
+        "4.21": {
+          "total_jobs": 747,
+          "pass_rate": 47.12,
+          "failing_jobs": 377,
+          "infrastructure_failures": 0
+        },
+        "4.20": {
+          "total_jobs": 563,
+          "pass_rate": 40.32,
+          "failing_jobs": 326,
+          "infrastructure_failures": 0
+        },
+        "4.19": {
+          "total_jobs": 464,
+          "pass_rate": 47.63,
+          "failing_jobs": 219,
+          "infrastructure_failures": 0
+        },
+        "4.18": {
+          "total_jobs": 231,
+          "pass_rate": 51.52,
+          "failing_jobs": 102,
+          "infrastructure_failures": 0
+        },
+        "4.17": {
+          "total_jobs": 106,
+          "pass_rate": 41.51,
+          "failing_jobs": 59,
+          "infrastructure_failures": 0
+        },
+        "4.16": {
+          "total_jobs": 152,
+          "pass_rate": 30.92,
+          "failing_jobs": 96,
+          "infrastructure_failures": 0
+        }
+      }
+    },
+    {
       "date": "2026-11-26",
       "versions": {
         "5.1": {

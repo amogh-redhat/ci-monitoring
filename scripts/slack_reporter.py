@@ -347,11 +347,71 @@ def _send_webhook(webhook_url, payload, retries=3):
     return True
 
 
-def build_compact_blocks(analysis, report_url=None):
+def _build_alerts(analysis, thresholds=None):
+    """Build alert blocks for jobs breaching configured thresholds."""
+    if not thresholds:
+        return None
+    critical_rate = thresholds.get("critical_pass_rate", 50)
+    warning_rate = thresholds.get("warning_pass_rate", 70)
+    monitor_tiers = set(thresholds.get("monitor_tiers", ["blocking", "informing"]))
+    if not monitor_tiers:
+        return None
+
+    alerts = []
+    jobs_by_version = analysis.get("jobs_by_version", {})
+    for ver, jobs in jobs_by_version.items():
+        for j in jobs:
+            tier = j.get("tier", "unknown")
+            if tier not in monitor_tiers:
+                continue
+            rate = j.get("p", 100)
+            if rate < warning_rate and j.get("r", 0) >= 3:
+                level = "critical" if rate < critical_rate else "warning"
+                alerts.append({
+                    "name": j.get("n", "?"),
+                    "version": ver,
+                    "rate": rate,
+                    "tier": tier,
+                    "level": level,
+                })
+    if not alerts:
+        return None
+
+    alerts.sort(key=lambda a: a["rate"])
+    critical_count = sum(1 for a in alerts if a["level"] == "critical")
+    warning_count = sum(1 for a in alerts if a["level"] == "warning")
+
+    emoji = "🚨" if critical_count else "⚠️"
+    header = f"{emoji} *ALERT: {len(alerts)} monitored jobs below threshold*"
+    parts = []
+    if critical_count:
+        parts.append(f"🔴 {critical_count} critical (<{critical_rate}%)")
+    if warning_count:
+        parts.append(f"🟡 {warning_count} warning (<{warning_rate}%)")
+    header += f"\n{' | '.join(parts)}"
+
+    lines = [header, ""]
+    for a in alerts[:5]:
+        icon = "🔴" if a["level"] == "critical" else "🟡"
+        name = _escape(a["name"])
+        lines.append(f"{icon} *{name}* ({a['version']}, {a['tier']}): {a['rate']:.0f}%")
+    if len(alerts) > 5:
+        lines.append(f"_...and {len(alerts) - 5} more in full report_")
+
+    return _section("\n".join(lines))
+
+
+def build_compact_blocks(analysis, report_url=None, alert_thresholds=None):
     """Build a compact Slack summary with a link to the full report."""
     blocks = []
 
     blocks.append(_build_header(analysis))
+
+    alert_block = _build_alerts(analysis, alert_thresholds)
+    if alert_block:
+        blocks.append(alert_block)
+        blocks.append(_divider())
+
     blocks.append(_build_overall_health(analysis))
     blocks.append(_divider())
 
@@ -409,10 +469,10 @@ def build_compact_blocks(analysis, report_url=None):
     return blocks
 
 
-def send_slack_report(analysis, webhook_url, report_url=None, compact=True):
+def send_slack_report(analysis, webhook_url, report_url=None, compact=True, alert_thresholds=None):
     """Build and send the report to Slack. Returns True if all messages succeeded."""
     if compact and report_url:
-        blocks = build_compact_blocks(analysis, report_url)
+        blocks = build_compact_blocks(analysis, report_url, alert_thresholds=alert_thresholds)
     else:
         blocks = build_report_blocks(analysis)
     log.info("Built %d blocks for Slack report", len(blocks))

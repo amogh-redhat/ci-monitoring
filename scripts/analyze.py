@@ -82,6 +82,7 @@ KNOWN_PATTERNS = {
 }
 
 SIG_RE = re.compile(r"\[sig-([a-zA-Z0-9_-]+)\]")
+_COMPONENT_RE = re.compile(r"periodic-ci-(?:openshift|kubernetes(?:-sigs)?)-(.+?)-(release-|main-|master-|nightly-)")
 
 CLOUD_COSTS = {
     "aws": 0.192,
@@ -522,6 +523,43 @@ def _compute_trends(version_summary):
     }
 
 
+def _extract_component(job_name):
+    m = _COMPONENT_RE.match(job_name)
+    if m:
+        return m.group(1)
+    if job_name.startswith("aggregated-"):
+        return "release-analysis"
+    return "other"
+
+
+def _detect_flaky_jobs(data_dir, versions):
+    results = []
+    for v in versions:
+        vdata = _load_json(os.path.join(data_dir, f"{v}.json"))
+        if not vdata:
+            continue
+        for job in vdata.get("jobs", []):
+            curr = job.get("current_pass_percentage", 0)
+            runs = job.get("current_runs", 0)
+            prev = job.get("previous_pass_percentage", 0)
+            if runs >= 5 and 20 <= curr <= 80:
+                results.append({
+                    "version": v,
+                    "brief_name": job.get("brief_name", ""),
+                    "name": job.get("name", ""),
+                    "current_pass_percentage": round(curr, 1),
+                    "previous_pass_percentage": round(prev, 1),
+                    "current_runs": runs,
+                    "flakiness_score": round(min(curr, 100 - curr) / 50 * 100, 1),
+                    "component": _extract_component(job.get("name", "")),
+                    "open_bugs": job.get("open_bugs", 0),
+                    "test_grid_url": job.get("test_grid_url", ""),
+                    "tier": _extract_variant(job.get("variants"), "JobTier") or "unknown",
+                })
+    results.sort(key=lambda x: x["flakiness_score"], reverse=True)
+    return results[:30]
+
+
 # ---------------------------------------------------------------------------
 # Public API
 # ---------------------------------------------------------------------------
@@ -544,6 +582,27 @@ def run_analysis(data_dir="docs/data"):
     costs = _cost_estimate(data_dir, versions)
     trends = _compute_trends(version_summary)
 
+    flaky = _detect_flaky_jobs(data_dir, versions)
+
+    jobs_by_version = {}
+    for v in versions:
+        vdata = _load_json(os.path.join(data_dir, f"{v}.json"))
+        if vdata:
+            jobs_by_version[v] = [
+                {
+                    "n": j.get("brief_name", ""),
+                    "p": round(j.get("current_pass_percentage", 0), 1),
+                    "pp": round(j.get("previous_pass_percentage", 0), 1),
+                    "r": j.get("current_runs", 0),
+                    "c": _extract_component(j.get("name", "")),
+                    "d": round(j.get("current_average_duration_minutes", 0), 1),
+                    "bugs": j.get("open_bugs", 0),
+                    "tg": j.get("test_grid_url", "") or "",
+                    "tier": _extract_variant(j.get("variants"), "JobTier") or "unknown",
+                }
+                for j in vdata.get("jobs", [])
+            ]
+
     return {
         "report_date": datetime.now(timezone.utc).strftime("%Y-%m-%d"),
         "data_last_updated": versions_data.get("last_updated", ""),
@@ -551,11 +610,13 @@ def run_analysis(data_dir="docs/data"):
         "version_summary": version_summary,
         "newly_failing_jobs": newly_failing,
         "recovering_jobs": recovering,
+        "flaky_jobs": flaky,
         "failure_patterns": patterns,
         "cross_version_issues": cross_version,
         "cluster_health": clusters,
         "cost_estimate": costs,
         "trends": trends,
+        "jobs_by_version": jobs_by_version,
         "ai_analysis": None,
     }
 

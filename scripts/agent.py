@@ -65,10 +65,10 @@ def generate_html_report(analysis, report_dir=None):
     return path
 
 
-def send_report(analysis, webhook_url, report_url=None):
+def send_report(analysis, webhook_url, report_url=None, alert_thresholds=None):
     log.info("Sending Slack report...")
     from slack_reporter import send_slack_report
-    ok = send_slack_report(analysis, webhook_url, report_url=report_url, compact=bool(report_url))
+    ok = send_slack_report(analysis, webhook_url, report_url=report_url, compact=bool(report_url), alert_thresholds=alert_thresholds)
     if ok:
         log.info("Slack report sent successfully.")
     else:
@@ -108,9 +108,9 @@ def cmd_run(args):
     config = load_config()
 
     data_dir = args.data_dir or config.get("data_dir", DEFAULT_DATA_DIR)
-    webhook_url = args.webhook_url or config.get("slack_webhook_url")
-    claude_api_key = args.claude_api_key or config.get("claude_api_key")
-    versions = config.get("versions")
+    webhook_url = args.webhook_url or os.environ.get("SLACK_WEBHOOK_URL") or config.get("slack_webhook_url")
+    claude_api_key = args.claude_api_key or os.environ.get("CLAUDE_API_KEY") or config.get("claude_api_key")
+    versions = args.versions or config.get("versions")
 
     if not args.skip_fetch:
         if not fetch_data(data_dir, versions):
@@ -127,14 +127,13 @@ def cmd_run(args):
             json.dump(analysis, f, indent=2, default=str)
         log.info("Report saved to %s", report_path)
 
-    report_url = None
+    report_url = args.report_url or os.environ.get("REPORT_URL") or "http://localhost:8080/reports/"
     try:
         html_path = generate_html_report(analysis)
-        report_filename = os.path.basename(html_path)
-        report_url = f"http://localhost:8080/reports/{report_filename}"
         log.info("Report URL: %s", report_url)
     except Exception as e:
         log.warning("Could not generate HTML report: %s", e)
+        report_url = None
 
     if args.print_summary:
         print_summary(analysis)
@@ -142,7 +141,8 @@ def cmd_run(args):
             print(f"\n📄 Full report: {report_url}")
 
     if webhook_url:
-        send_report(analysis, webhook_url, report_url=report_url)
+        alert_thresholds = config.get("alert_thresholds")
+        send_report(analysis, webhook_url, report_url=report_url, alert_thresholds=alert_thresholds)
     elif not args.print_summary:
         log.warning("No Slack webhook configured. Use --webhook-url or run 'agent.py setup'.")
         print_summary(analysis)
@@ -232,8 +232,10 @@ Examples:
 
     run_p = sub.add_parser("run", help="Run full pipeline")
     run_p.add_argument("--data-dir", help="Data directory")
-    run_p.add_argument("--webhook-url", help="Slack webhook URL")
+    run_p.add_argument("--webhook-url", help="Slack webhook URL (or set SLACK_WEBHOOK_URL env var)")
     run_p.add_argument("--claude-api-key", help="Claude API key for AI analysis")
+    run_p.add_argument("--report-url", help="URL where the HTML report is hosted (default: localhost)")
+    run_p.add_argument("--versions", nargs="+", help="Versions to monitor (e.g. 5.1 5.0 4.23)")
     run_p.add_argument("--skip-fetch", action="store_true", help="Skip data fetching")
     run_p.add_argument("--force", action="store_true", help="Continue even if fetch fails")
     run_p.add_argument("--save-report", action="store_true", help="Save report JSON to last_report.json")

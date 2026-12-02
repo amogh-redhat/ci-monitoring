@@ -12,7 +12,7 @@
     versionRuns: {},
     historyData: null,
     expandedJobId: null,
-    filters: { status: 'ALL', trend: 'ALL', platform: 'ALL', search: '', sort: 'pass_rate_asc' }
+    filters: { status: 'ALL', trend: 'ALL', platform: 'ALL', component: 'ALL', search: '', sort: 'pass_rate_asc' }
   };
 
   let overviewBarChart = null;
@@ -125,6 +125,7 @@
     if (params.has('status')) state.filters.status = params.get('status');
     if (params.has('trend')) state.filters.trend = params.get('trend');
     if (params.has('platform')) state.filters.platform = params.get('platform');
+    if (params.has('component')) state.filters.component = params.get('component');
     if (params.has('search')) state.filters.search = params.get('search');
     if (params.has('sort')) state.filters.sort = params.get('sort');
   }
@@ -135,6 +136,7 @@
     if (state.filters.status !== 'ALL') params.set('status', state.filters.status);
     if (state.filters.trend !== 'ALL') params.set('trend', state.filters.trend);
     if (state.filters.platform !== 'ALL') params.set('platform', state.filters.platform);
+    if (state.filters.component !== 'ALL') params.set('component', state.filters.component);
     if (state.filters.search) params.set('search', state.filters.search);
     if (state.filters.sort !== 'pass_rate_asc') params.set('sort', state.filters.sort);
     window.location.hash = params.toString();
@@ -337,6 +339,35 @@
     select.innerHTML = html;
   }
 
+  const _COMPONENT_RE = /^periodic-ci-(?:openshift|kubernetes(?:-sigs)?)-(.+?)-(release-|main-|master-|nightly-)/;
+
+  function extractComponent(jobName) {
+    const m = jobName.match(_COMPONENT_RE);
+    if (m) return m[1];
+    if (jobName.startsWith('aggregated-')) return 'release-analysis';
+    return 'other';
+  }
+
+  function extractComponents(jobs) {
+    const comps = new Set();
+    for (const job of jobs) {
+      comps.add(extractComponent(job.name));
+    }
+    return Array.from(comps).sort();
+  }
+
+  function populateComponentFilter(jobs) {
+    const select = document.getElementById('filter-component');
+    const current = select.value;
+    const components = extractComponents(jobs);
+    let html = '<option value="ALL">All (' + jobs.length + ')</option>';
+    for (const c of components) {
+      const count = jobs.filter(j => extractComponent(j.name) === c).length;
+      html += `<option value="${c}"${c === current ? ' selected' : ''}>${c} (${count})</option>`;
+    }
+    select.innerHTML = html;
+  }
+
   function getFilteredJobs() {
     const data = state.versionJobs[state.currentVersion];
     if (!data) return [];
@@ -356,6 +387,10 @@
       jobs = jobs.filter(j =>
         j.variants && j.variants.some(v => v === `Platform:${f.platform}`)
       );
+    }
+
+    if (f.component !== 'ALL') {
+      jobs = jobs.filter(j => extractComponent(j.name) === f.component);
     }
 
     if (f.search) {
@@ -665,6 +700,7 @@
     document.getElementById('filter-status').value = state.filters.status;
     document.getElementById('filter-trend').value = state.filters.trend;
     document.getElementById('filter-platform').value = state.filters.platform;
+    document.getElementById('filter-component').value = state.filters.component;
     document.getElementById('filter-search-input').value = state.filters.search;
     document.getElementById('filter-sort').value = state.filters.sort;
   }
@@ -687,7 +723,10 @@
       }
 
       const data = state.versionJobs[state.currentVersion];
-      if (data) populatePlatformFilter(data.jobs);
+      if (data) {
+        populatePlatformFilter(data.jobs);
+        populateComponentFilter(data.jobs);
+      }
 
       syncFilterUI();
       renderSummaryCards();
@@ -717,6 +756,13 @@
 
     document.getElementById('filter-platform').addEventListener('change', e => {
       state.filters.platform = e.target.value;
+      state.expandedJobId = null;
+      writeHash();
+      renderJobTable();
+    });
+
+    document.getElementById('filter-component').addEventListener('change', e => {
+      state.filters.component = e.target.value;
       state.expandedJobId = null;
       writeHash();
       renderJobTable();
