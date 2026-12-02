@@ -296,6 +296,49 @@ def _build_failure_patterns(analysis):
         platforms = "".join(_chip(pl) for pl in p.get("affected_platforms", []))
         cause = escape(p.get("likely_cause", "Unknown"))
         fix = escape(p.get("suggested_fix", "Investigation needed"))
+        # Build matching tests list
+        matching_tests = p.get("matching_tests", [])
+        tests_html = ""
+        if matching_tests:
+            tests_items = "".join(f'<li style="padding:3px 0;border-bottom:1px solid #2a2a4a;font-size:12px;color:#a0a0b8;word-break:break-all">{escape(t)}</li>' for t in matching_tests[:20])
+            more_tests = f'<li style="padding:3px 0;font-size:12px;color:#6a6a88">...and {len(matching_tests) - 20} more</li>' if len(matching_tests) > 20 else ""
+            tests_html = f"""<details style="margin-top:10px">
+  <summary style="cursor:pointer;color:#6c63ff;font-size:13px;font-weight:500">Matching test names ({len(matching_tests)})</summary>
+  <ul style="list-style:none;padding:8px 0 0 0;margin:0">{tests_items}{more_tests}</ul>
+</details>"""
+
+        # Build affected runs drill-down
+        runs = p.get("affected_runs", [])
+        runs_html = ""
+        if runs:
+            run_rows = ""
+            for r in runs[:30]:
+                ts = escape(r.get("timestamp", "")[:16].replace("T", " "))
+                job = escape(r.get("brief_name", r.get("job", "?")))
+                ver = escape(r.get("version", "?"))
+                cluster = escape(r.get("cluster", "?"))
+                url = r.get("url", "")
+                matched = escape(r.get("matched_test", ""))
+                tf = r.get("test_failures", 0)
+                infra = '<span style="color:#ff9f43;font-weight:600;margin-left:4px">INFRA</span>' if r.get("infrastructure_failure") else ""
+                link = f'<a href="{escape(url)}" target="_blank" rel="noopener" style="color:#6c63ff;text-decoration:none">View Logs</a>' if url else "—"
+                run_rows += f"""<tr>
+  <td style="color:#a0a0b8;white-space:nowrap">{ts}</td>
+  <td>{ver}</td>
+  <td style="max-width:250px;white-space:normal;word-break:break-all">{job}</td>
+  <td>{cluster}</td>
+  <td style="color:#ff6b6b">{tf}{infra}</td>
+  <td style="max-width:300px;white-space:normal;word-break:break-all;font-size:11px;color:#6a6a88">{matched}</td>
+  <td>{link}</td>
+</tr>"""
+            more_runs = f'<tr><td colspan="7" style="color:#6a6a88;text-align:center;padding:8px">...and more runs (showing 30 of {len(runs)}+)</td></tr>' if len(runs) >= 30 else ""
+            runs_html = f"""<details style="margin-top:10px">
+  <summary style="cursor:pointer;color:#6c63ff;font-size:13px;font-weight:500">Affected runs ({min(len(runs), 30)} shown)</summary>
+  <div class="table-wrap" style="margin-top:8px"><table style="font-size:12px">
+  <thead><tr><th>Time</th><th>Ver</th><th>Job</th><th>Cluster</th><th>Failures</th><th>Matched Test</th><th>Logs</th></tr></thead>
+  <tbody>{run_rows}{more_runs}</tbody></table></div>
+</details>"""
+
         cards += f"""<div class="pattern-card">
   <div class="pattern-header">
     <span class="pattern-name">{i}. {name}</span>
@@ -306,6 +349,8 @@ def _build_failure_patterns(analysis):
   {'<div style="margin:4px 0">Platforms: ' + platforms + '</div>' if platforms else ''}
   <div class="pattern-detail cause-box">Likely cause: {cause}</div>
   <div class="pattern-detail fix-box" style="margin-top:6px">Suggested fix: {fix}</div>
+  {tests_html}
+  {runs_html}
 </div>"""
     return f'{_section_header(f"Failure Patterns ({len(patterns)})", "patterns")}{cards}'
 

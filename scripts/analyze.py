@@ -287,6 +287,8 @@ def _detect_failure_patterns(data_dir, versions):
         "affected_jobs": set(),
         "affected_versions": set(),
         "affected_platforms": set(),
+        "affected_runs": [],
+        "matching_tests": set(),
     })
 
     for v in versions:
@@ -310,20 +312,27 @@ def _detect_failure_patterns(data_dir, versions):
             bucket["total_occurrences"] += count
             bucket["affected_versions"].add(v)
             bucket["_info"] = info
+            bucket["matching_tests"].add(test_name)
 
         for run in runs_data.get("runs", []):
             if not run.get("failed_test_names"):
                 continue
-            platform = _extract_variant(run.get("variants") or [], "Platform")
-            # We only need to record job→platform for patterns we have already counted above.
-            # However runs don't carry the same aggregation. Instead, extract platform from
-            # the per-version job data.
             for test_name in run["failed_test_names"]:
                 matched_key, _ = _match_pattern(test_name)
                 if matched_key and matched_key in pattern_agg:
                     pattern_agg[matched_key]["affected_jobs"].add(run.get("job", ""))
+                    pattern_agg[matched_key]["affected_runs"].append({
+                        "version": v,
+                        "job": run.get("job", ""),
+                        "brief_name": run.get("brief_name", ""),
+                        "timestamp": run.get("timestamp", ""),
+                        "url": run.get("url", ""),
+                        "cluster": run.get("cluster", ""),
+                        "test_failures": run.get("test_failures", 0),
+                        "infrastructure_failure": run.get("infrastructure_failure", False),
+                        "matched_test": test_name,
+                    })
 
-        # Enrich platforms from job-level variants
         vdata = _load_json(os.path.join(data_dir, f"{v}.json"))
         if vdata:
             job_platforms = {}
@@ -348,9 +357,20 @@ def _detect_failure_patterns(data_dir, versions):
         else:
             severity = "low"
 
+        # Deduplicate runs by (job, timestamp) and keep most recent 30
+        seen_runs = set()
+        unique_runs = []
+        for run in sorted(bucket["affected_runs"], key=lambda r: r["timestamp"], reverse=True):
+            run_key = (run["job"], run["timestamp"])
+            if run_key not in seen_runs:
+                seen_runs.add(run_key)
+                unique_runs.append(run)
+        unique_runs = unique_runs[:30]
+
         results.append({
             "pattern_name": info.get("name", "Unknown"),
             "matching_test": key,
+            "matching_tests": sorted(bucket["matching_tests"]),
             "total_occurrences": occ,
             "affected_jobs_count": len(bucket["affected_jobs"]),
             "affected_versions": sorted(bucket["affected_versions"], key=_version_sort_key),
@@ -359,6 +379,7 @@ def _detect_failure_patterns(data_dir, versions):
             "likely_cause": info.get("cause", ""),
             "suggested_fix": info.get("fix", ""),
             "is_cross_version": len(bucket["affected_versions"]) >= 3,
+            "affected_runs": unique_runs,
         })
 
     results.sort(key=lambda x: x["total_occurrences"], reverse=True)
