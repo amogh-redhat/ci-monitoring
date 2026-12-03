@@ -18,13 +18,26 @@
       <span class="header-subtitle">Sippy Job Analysis Dashboard</span>
     </div>
     <div class="header-right">
+      <button id="sync-btn" title="Fetch latest data from Sippy" style="
+        background: linear-gradient(135deg, #6c63ff, #5a54d6);
+        color: #fff; border: none; padding: 8px 16px; border-radius: 8px;
+        font-size: 13px; font-weight: 600; cursor: pointer;
+        display: inline-flex; align-items: center; gap: 6px;
+        transition: opacity 0.2s, transform 0.1s;
+      " onmouseenter="this.style.opacity='0.9'" onmouseleave="this.style.opacity='1'">
+        <span id="sync-icon">&#x21bb;</span> Sync Now
+      </button>
       <span class="health-indicator" id="health-indicator" title="Overall health"></span>
       <span class="last-updated" id="last-updated">Loading...</span>
     </div>
   </header>
 
   <nav class="version-tabs" id="version-tabs">
-    <button class="version-tab active" data-version="overview">Overview</button>
+    <button class="version-tab active" data-version="overview" data-view="dashboard">Overview</button>
+  </nav>
+  <nav class="version-tabs" id="view-tabs" style="margin-top:-1px;border-top:none;padding-top:0;gap:0;justify-content:flex-end;padding-right:16px">
+    <button class="version-tab active" data-view="dashboard" id="tab-dashboard" style="font-size:13px;padding:6px 16px">Dashboard</button>
+    <button class="version-tab" data-view="reports" id="tab-reports" style="font-size:13px;padding:6px 16px">Reports</button>
   </nav>
 
   <main class="main-content">
@@ -189,6 +202,10 @@
         <canvas id="trend-chart"></canvas>
       </div>
     </section>
+
+    <section id="reports-section" class="section hidden" style="padding:0;margin:0">
+      <iframe id="reports-frame" src="" style="width:100%;border:none;min-height:calc(100vh - 120px)" loading="lazy"></iframe>
+    </section>
   </main>
 
   <div class="loading-overlay" id="loading-overlay">
@@ -199,5 +216,131 @@
   <div class="toast hidden" id="toast"></div>
 
   <script src="js/app.js"></script>
+  <script>
+    (function() {
+      const btn = document.getElementById('sync-btn');
+      const icon = document.getElementById('sync-icon');
+      let polling = null;
+
+      btn.addEventListener('click', async () => {
+        if (btn.disabled) return;
+        btn.disabled = true;
+        btn.style.opacity = '0.7';
+        icon.style.display = 'inline-block';
+        icon.style.animation = 'spin 1s linear infinite';
+        btn.querySelector('#sync-icon').nextSibling.textContent = ' Syncing...';
+
+        try {
+          const res = await fetch('/api/sync', { method: 'POST' });
+          const data = await res.json();
+          if (!data.ok) {
+            showToast(data.error || 'Sync failed', 'error');
+            resetBtn();
+            return;
+          }
+          showToast('Sync started — fetching latest data...', 'info');
+          polling = setInterval(checkStatus, 3000);
+        } catch (e) {
+          showToast('Could not reach server. Use: python3 -I scripts/server.py', 'error');
+          resetBtn();
+        }
+      });
+
+      async function checkStatus() {
+        try {
+          const res = await fetch('/api/sync/status');
+          const s = await res.json();
+          if (!s.running) {
+            clearInterval(polling);
+            if (s.last_result === 'success') {
+              showToast('Sync complete — reloading dashboard...', 'success');
+              setTimeout(() => location.reload(), 1000);
+            } else {
+              showToast('Sync finished with: ' + s.last_result, 'error');
+            }
+            resetBtn();
+          }
+        } catch (e) {
+          clearInterval(polling);
+          resetBtn();
+        }
+      }
+
+      function resetBtn() {
+        btn.disabled = false;
+        btn.style.opacity = '1';
+        icon.style.animation = '';
+        btn.querySelector('#sync-icon').nextSibling.textContent = ' Sync Now';
+      }
+
+      function showToast(msg, type) {
+        const t = document.getElementById('toast');
+        t.textContent = msg;
+        t.className = 'toast ' + type;
+        t.classList.remove('hidden');
+        setTimeout(() => t.classList.add('hidden'), 5000);
+      }
+
+      const style = document.createElement('style');
+      style.textContent = '@keyframes spin { to { transform: rotate(360deg); } }';
+      document.head.appendChild(style);
+
+      // Dashboard / Reports tab switching
+      const tabDash = document.getElementById('tab-dashboard');
+      const tabReports = document.getElementById('tab-reports');
+      const dashboardContent = document.querySelector('.main-content');
+      const reportsSection = document.getElementById('reports-section');
+      const versionTabs = document.getElementById('version-tabs');
+      const syncBtn = document.getElementById('sync-btn');
+      const reportsFrame = document.getElementById('reports-frame');
+      let reportsLoaded = false;
+
+      function switchView(view) {
+        if (view === 'reports') {
+          tabDash.classList.remove('active');
+          tabReports.classList.add('active');
+          versionTabs.style.display = 'none';
+          syncBtn.style.display = 'none';
+          reportsSection.classList.remove('hidden');
+          reportsSection.style.display = 'block';
+          // Hide all dashboard sections
+          document.getElementById('overview-section').style.display = 'none';
+          document.getElementById('version-section').style.display = 'none';
+          document.querySelectorAll('.main-content > .trend-section, .main-content > .filter-bar-container').forEach(el => el.style.display = 'none');
+          if (!reportsLoaded) {
+            reportsFrame.src = '/reports/index.html?embedded=1';
+            reportsLoaded = true;
+          }
+          // Auto-resize iframe
+          reportsFrame.onload = () => {
+            try {
+              const h = reportsFrame.contentDocument.body.scrollHeight;
+              reportsFrame.style.height = Math.max(h + 40, 600) + 'px';
+            } catch(e) {}
+          };
+        } else {
+          tabReports.classList.remove('active');
+          tabDash.classList.add('active');
+          versionTabs.style.display = '';
+          syncBtn.style.display = '';
+          reportsSection.classList.add('hidden');
+          reportsSection.style.display = 'none';
+          // Restore dashboard sections
+          document.getElementById('overview-section').style.display = '';
+          document.getElementById('version-section').style.display = '';
+          document.querySelectorAll('.main-content > .trend-section, .main-content > .filter-bar-container').forEach(el => el.style.display = '');
+          // Re-trigger the active version tab
+          const activeTab = document.querySelector('#version-tabs .version-tab.active');
+          if (activeTab) activeTab.click();
+        }
+      }
+
+      tabDash.addEventListener('click', () => switchView('dashboard'));
+      tabReports.addEventListener('click', () => switchView('reports'));
+
+      // Check URL hash
+      if (window.location.hash === '#reports') switchView('reports');
+    })();
+  </script>
 </body>
 </html>

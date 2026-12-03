@@ -65,10 +65,11 @@ def generate_html_report(analysis, report_dir=None):
     return path
 
 
-def send_report(analysis, webhook_url, report_url=None, alert_thresholds=None):
+def send_report(analysis, webhook_url, report_url=None, alert_thresholds=None, mention_user_id=None):
     log.info("Sending Slack report...")
     from slack_reporter import send_slack_report
-    ok = send_slack_report(analysis, webhook_url, report_url=report_url, compact=bool(report_url), alert_thresholds=alert_thresholds)
+    ok = send_slack_report(analysis, webhook_url, report_url=report_url, compact=bool(report_url),
+                           alert_thresholds=alert_thresholds, mention_user_id=mention_user_id)
     if ok:
         log.info("Slack report sent successfully.")
     else:
@@ -140,10 +141,12 @@ def cmd_run(args):
         if report_url:
             print(f"\n📄 Full report: {report_url}")
 
-    if webhook_url:
+    if webhook_url and not args.no_slack:
         alert_thresholds = config.get("alert_thresholds")
-        send_report(analysis, webhook_url, report_url=report_url, alert_thresholds=alert_thresholds)
-    elif not args.print_summary:
+        mention_user_id = config.get("slack_mention_user_id")
+        send_report(analysis, webhook_url, report_url=report_url,
+                    alert_thresholds=alert_thresholds, mention_user_id=mention_user_id)
+    elif not args.print_summary and not args.no_slack:
         log.warning("No Slack webhook configured. Use --webhook-url or run 'agent.py setup'.")
         print_summary(analysis)
 
@@ -240,6 +243,7 @@ Examples:
     run_p.add_argument("--force", action="store_true", help="Continue even if fetch fails")
     run_p.add_argument("--save-report", action="store_true", help="Save report JSON to last_report.json")
     run_p.add_argument("--print-summary", action="store_true", help="Print summary to stdout")
+    run_p.add_argument("--no-slack", action="store_true", help="Skip sending Slack report")
 
     analyze_p = sub.add_parser("analyze", help="Run analysis only")
     analyze_p.add_argument("--data-dir", help="Data directory")

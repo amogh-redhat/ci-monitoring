@@ -172,6 +172,7 @@ const App = {
   mode: 'report',
   charts: {},
   trendJob: null,
+  embedded: new URLSearchParams(window.location.search).has('embedded'),
 
   async init() {
     try {
@@ -254,7 +255,8 @@ const App = {
     const tabs = modes.map(m =>
       '<button class="mode-tab'+(m.k===this.mode?' active':'')+'" data-mode="'+m.k+'">'+m.l+'</button>'
     ).join('');
-    return '<div class="top-bar"><div><h1>OpenShift CI Reports</h1><div class="date-bar">'+pills+'</div></div>' +
+    const title = this.embedded ? '' : '<h1>OpenShift CI Reports</h1>';
+    return '<div class="top-bar"'+(this.embedded?' style="margin-top:0;padding-top:0"':'')+'><div>'+title+'<div class="date-bar">'+pills+'</div></div>' +
       '<div style="display:flex;flex-direction:column;align-items:flex-end;gap:8px"><div class="mode-tabs">'+tabs+'</div>' +
       '<button class="print-btn" onclick="window.print()">Print / PDF</button></div></div>';
   },
@@ -349,7 +351,7 @@ const App = {
       [r.toFixed(1)+'%','Avg Pass Rate',this.rateColor(r)],
       [this.fmt(h.total_failing||0),'Failing Jobs','#ff6b6b'],
       [this.fmt(h.total_infra_failures||0),'Infra Failures','#ff9f43'],
-      ['$'+this.fmt(cost.estimated_wasted_cost_usd||0),'Est. Wasted Cost','#ffb347']
+      ['$'+this.fmt(cost.estimated_wasted_cost_usd||0),'Recovery Opportunity','#ffb347']
     ];
     return '<h2 class="sh">Executive Summary</h2><div class="summary-cards">' +
       items.map(([v,l,c]) => '<div class="card"><div class="card-value" style="color:'+c+'">'+v+'</div><div class="card-label">'+l+'</div></div>').join('') + '</div>';
@@ -531,7 +533,7 @@ const App = {
     return '<h2 class="sh">Cost Estimate</h2>' +
       '<div class="summary-cards" style="grid-template-columns:repeat(2,1fr);margin-bottom:16px">' +
       '<div class="card"><div class="card-value" style="color:#ffb347">'+this.fmt(cost.total_failed_duration_hours||0)+'h</div><div class="card-label">Total Failed Compute Hours</div></div>' +
-      '<div class="card"><div class="card-value" style="color:#ff6b6b">$'+this.fmt(cost.estimated_wasted_cost_usd||0)+'</div><div class="card-label">Estimated Wasted Cost</div></div></div>' +
+      '<div class="card"><div class="card-value" style="color:#ffb347">$'+this.fmt(cost.estimated_wasted_cost_usd||0)+'</div><div class="card-label">Recovery Opportunity</div></div></div>' +
       '<div class="charts-row"><div class="table-wrap"><table><thead><tr><th>Version</th><th>Failed Hours</th><th>Est. Cost</th></tr></thead><tbody>'+vRows+'</tbody></table></div>' +
       '<div class="chart-container"><div class="chart-wrap"><canvas id="costChart"></canvas></div></div></div>' +
       '<div class="table-wrap"><table><thead><tr><th>Version</th><th>Job</th><th>Failed Runs</th><th>Hours</th><th>Est. Cost</th></tr></thead><tbody>'+jRows+'</tbody></table></div>';
@@ -672,7 +674,7 @@ const App = {
     const cc = curr.cost_estimate||{}, bc = base.cost_estimate||{};
     if (cc.estimated_wasted_cost_usd || bc.estimated_wasted_cost_usd) {
       html += '<h2 class="sh">Cost Comparison</h2><div class="summary-cards" style="grid-template-columns:repeat(2,1fr)">' +
-        '<div class="card"><div class="card-label">Wasted Cost</div><div style="margin-top:4px"><span style="font-size:20px;font-weight:600;color:#ff6b6b">$'+this.fmt(cc.estimated_wasted_cost_usd||0)+'</span>' +
+        '<div class="card"><div class="card-label">Recovery Opportunity</div><div style="margin-top:4px"><span style="font-size:20px;font-weight:600;color:#ffb347">$'+this.fmt(cc.estimated_wasted_cost_usd||0)+'</span>' +
         ' <span style="color:#6a6a88;font-size:12px">was $'+this.fmt(bc.estimated_wasted_cost_usd||0)+'</span></div>' +
         '<div class="card-delta">'+this.delta(bc.estimated_wasted_cost_usd||0, cc.estimated_wasted_cost_usd||0, true)+'</div></div>' +
         '<div class="card"><div class="card-label">Failed Hours</div><div style="margin-top:4px"><span style="font-size:20px;font-weight:600;color:#ffb347">'+this.fmt(cc.total_failed_duration_hours||0)+'h</span>' +

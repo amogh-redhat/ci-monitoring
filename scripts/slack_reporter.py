@@ -401,11 +401,14 @@ def _build_alerts(analysis, thresholds=None):
     return _section("\n".join(lines))
 
 
-def build_compact_blocks(analysis, report_url=None, alert_thresholds=None):
+def build_compact_blocks(analysis, report_url=None, alert_thresholds=None, mention_user_id=None):
     """Build a compact Slack summary with a link to the full report."""
     blocks = []
 
     blocks.append(_build_header(analysis))
+
+    if mention_user_id:
+        blocks.append(_section(f"<@{mention_user_id}> please review the CI report analysis for today."))
 
     alert_block = _build_alerts(analysis, alert_thresholds)
     if alert_block:
@@ -456,9 +459,12 @@ def build_compact_blocks(analysis, report_url=None, alert_thresholds=None):
         blocks.append(_section(f"*💰 Wasted Resources:* {hours} hours ≈ ${usd}"))
         blocks.append(_divider())
 
-    # Report link
+    # Report and dashboard links
     if report_url:
-        blocks.append(_section(f"📄 *<{report_url}|View Full Report>*"))
+        blocks.append(_section(
+            f"📄 *<{report_url}|View Full Report>*\n"
+            f"📊 *<http://localhost:8080|Dashboard>* — complete history & past reports"
+        ))
     else:
         blocks.append(_build_footer(analysis))
 
@@ -469,10 +475,10 @@ def build_compact_blocks(analysis, report_url=None, alert_thresholds=None):
     return blocks
 
 
-def send_slack_report(analysis, webhook_url, report_url=None, compact=True, alert_thresholds=None):
+def send_slack_report(analysis, webhook_url, report_url=None, compact=True, alert_thresholds=None, mention_user_id=None):
     """Build and send the report to Slack. Returns True if all messages succeeded."""
     if compact and report_url:
-        blocks = build_compact_blocks(analysis, report_url, alert_thresholds=alert_thresholds)
+        blocks = build_compact_blocks(analysis, report_url, alert_thresholds=alert_thresholds, mention_user_id=mention_user_id)
     else:
         blocks = build_report_blocks(analysis)
     log.info("Built %d blocks for Slack report", len(blocks))
